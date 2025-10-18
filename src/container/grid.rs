@@ -485,6 +485,59 @@ impl Grid {
         self.children[index] = None;
         Some(index)
     }
+
+    /// Adjust the share of a column by delta, clamped to positive.
+    pub fn adjust_col_share(&mut self, col: usize, delta: f32) {
+        if col < self.col_shares.len() {
+            self.col_shares[col] = (self.col_shares[col] + delta).max(0.01);
+        }
+    }
+
+    /// Adjust the share of a row by delta, clamped to positive.
+    pub fn adjust_row_share(&mut self, row: usize, delta: f32) {
+        if row < self.row_shares.len() {
+            self.row_shares[row] = (self.row_shares[row] + delta).max(0.01);
+        }
+    }
+
+    /// Get the number of columns in the grid.
+    pub fn num_cols(&self) -> usize {
+        self.col_shares.len()
+    }
+
+    /// Clone the column shares.
+    pub fn clone_col_shares(&self) -> Vec<f32> {
+        self.col_shares.clone()
+    }
+
+    /// Clone the row shares.
+    pub fn clone_row_shares(&self) -> Vec<f32> {
+        self.row_shares.clone()
+    }
+
+    /// Set the column shares.
+    pub fn set_col_shares(&mut self, shares: Vec<f32>) {
+        self.col_shares = shares;
+    }
+
+    /// Set the row shares.
+    pub fn set_row_shares(&mut self, shares: Vec<f32>) {
+        self.row_shares = shares;
+    }
+
+    /// Set a specific column share.
+    pub fn set_col_share(&mut self, col: usize, share: f32) {
+        if col < self.col_shares.len() {
+            self.col_shares[col] = share.max(0.01);
+        }
+    }
+
+    /// Set a specific row share.
+    pub fn set_row_share(&mut self, row: usize, share: f32) {
+        if row < self.row_shares.len() {
+            self.row_shares[row] = share.max(0.01);
+        }
+    }
 }
 
 fn combine_resize_states(a: ResizeState, b: ResizeState) -> ResizeState {
@@ -594,6 +647,8 @@ fn resize_interaction_impl<Pane>(
     } else {
         ResizeState::Idle
     }
+
+
 }
 
 /// Try shrink the children by a total of `target_in_points`,

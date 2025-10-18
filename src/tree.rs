@@ -425,6 +425,21 @@ impl<Pane> Tree<Pane> {
         self.floating = floating;
     }
 
+    /// Adjust the ratio of a child in a linear container.
+    ///
+    /// This allows resizing tiles via keyboard or other means.
+    /// `delta_ratio` is added to the child's ratio, clamped to positive values.
+    pub fn adjust_linear_ratio(&mut self, linear_tile_id: TileId, child_index: usize, delta_ratio: f32) {
+        if let Some(tile) = self.tiles.get_mut(linear_tile_id) {
+            if let Tile::Container(Container::Linear(linear)) = tile {
+                if child_index < linear.children.len() {
+                    let child_id = linear.children[child_index];
+                    linear.adjust_share(child_id, delta_ratio);
+                }
+            }
+        }
+    }
+
     pub(super) fn tile_ui(
         &mut self,
         behavior: &mut dyn Behavior<Pane>,

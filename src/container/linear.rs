@@ -116,6 +116,27 @@ impl Linear {
         }
     }
 
+    /// Adjust the share of a child by delta, clamped to positive.
+    pub fn adjust_share(&mut self, child_id: TileId, delta: f32) {
+        let share = self.shares.shares.entry(child_id).or_insert(1.0);
+        *share = (*share + delta).max(0.01);
+    }
+
+    /// Set the share of a child to a specific value, clamped to positive.
+    pub fn set_share(&mut self, child_id: TileId, value: f32) {
+        self.shares.shares.insert(child_id, value.max(0.01));
+    }
+
+    /// Clone the shares map.
+    pub fn clone_shares(&self) -> ahash::HashMap<TileId, f32> {
+        self.shares.shares.clone()
+    }
+
+    /// Set the shares map.
+    pub fn set_shares(&mut self, shares: ahash::HashMap<TileId, f32>) {
+        self.shares.shares = shares;
+    }
+
     fn visible_children<Pane>(&self, tiles: &Tiles<Pane>) -> Vec<TileId> {
         self.children
             .iter()
