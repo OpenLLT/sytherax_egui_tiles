@@ -48,9 +48,9 @@ pub struct Tree<Pane> {
 
     /// When finite, this values contains the exact width of this tree
     #[cfg_attr(
-    feature = "serde",
-    serde(serialize_with = "serialize_f32_infinity_as_null"),
-    serde(deserialize_with = "deserialize_f32_null_as_infinity")
+        feature = "serde",
+        serde(serialize_with = "serialize_f32_infinity_as_null"),
+        serde(deserialize_with = "deserialize_f32_null_as_infinity")
     )]
     width: f32,
 
@@ -361,9 +361,16 @@ impl<Pane> Tree<Pane> {
     fn show_floating(&mut self, behavior: &mut dyn Behavior<Pane>, ui: &mut Ui) {
         for &tile_id in &self.active_tiles() {
             if let Some(Tile::Pane(_)) = self.tiles.get(tile_id) {
-                let rect = self.floating_positions.get(&tile_id).cloned().unwrap_or_else(|| {
-                    egui::Rect::from_min_size(egui::Pos2::new(100.0, 100.0), egui::Vec2::new(300.0, 200.0))
-                });
+                let rect = self
+                    .floating_positions
+                    .get(&tile_id)
+                    .cloned()
+                    .unwrap_or_else(|| {
+                        egui::Rect::from_min_size(
+                            egui::Pos2::new(100.0, 100.0),
+                            egui::Vec2::new(300.0, 200.0),
+                        )
+                    });
                 let area = egui::Area::new(tile_id.egui_id(self.id))
                     .movable(true)
                     .default_pos(rect.min)
@@ -377,7 +384,8 @@ impl<Pane> Tree<Pane> {
                         self.tiles.insert(tile_id, tile);
                     }
                 });
-                self.floating_positions.insert(tile_id, response.response.rect);
+                self.floating_positions
+                    .insert(tile_id, response.response.rect);
             }
         }
     }
@@ -429,7 +437,12 @@ impl<Pane> Tree<Pane> {
     ///
     /// This allows resizing tiles via keyboard or other means.
     /// `delta_ratio` is added to the child's ratio, clamped to positive values.
-    pub fn adjust_linear_ratio(&mut self, linear_tile_id: TileId, child_index: usize, delta_ratio: f32) {
+    pub fn adjust_linear_ratio(
+        &mut self,
+        linear_tile_id: TileId,
+        child_index: usize,
+        delta_ratio: f32,
+    ) {
         if let Some(tile) = self.tiles.get_mut(linear_tile_id) {
             if let Tile::Container(Container::Linear(linear)) = tile {
                 if child_index < linear.children.len() {

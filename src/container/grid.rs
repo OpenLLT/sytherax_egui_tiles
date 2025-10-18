@@ -654,8 +654,6 @@ fn resize_interaction_impl<Pane>(
     } else {
         ResizeState::Idle
     }
-
-
 }
 
 /// Try shrink the children by a total of `target_in_points`,
