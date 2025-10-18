@@ -48,11 +48,19 @@ pub struct Tree<Pane> {
 
     /// When finite, this values contains the exact width of this tree
     #[cfg_attr(
-        feature = "serde",
-        serde(serialize_with = "serialize_f32_infinity_as_null"),
-        serde(deserialize_with = "deserialize_f32_null_as_infinity")
+    feature = "serde",
+    serde(serialize_with = "serialize_f32_infinity_as_null"),
+    serde(deserialize_with = "deserialize_f32_null_as_infinity")
     )]
     width: f32,
+
+    /// Whether the tree is in floating mode, where panes are shown as floating windows.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub floating: bool,
+
+    /// Positions of panes in floating mode.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub floating_positions: ahash::HashMap<TileId, egui::Rect>,
 }
 
 // Workaround for JSON which doesn't support infinity, because JSON is stupid.
@@ -116,6 +124,8 @@ impl<Pane: std::fmt::Debug> std::fmt::Debug for Tree<Pane> {
             tiles,
             width,
             height,
+            floating: _,
+            floating_positions: _,
         } = self;
 
         if let Some(root) = root {
@@ -145,6 +155,8 @@ impl<Pane> Tree<Pane> {
             tiles: Default::default(),
             width: f32::INFINITY,
             height: f32::INFINITY,
+            floating: false,
+            floating_positions: Default::default(),
         }
     }
 
@@ -160,6 +172,8 @@ impl<Pane> Tree<Pane> {
             tiles,
             width: f32::INFINITY,
             height: f32::INFINITY,
+            floating: false,
+            floating_positions: Default::default(),
         }
     }
 
@@ -309,6 +323,11 @@ impl<Pane> Tree<Pane> {
 
         self.gc(behavior);
 
+        if self.floating {
+            self.show_floating(behavior, ui);
+            return;
+        }
+
         self.tiles.rects.clear();
 
         // Check if anything is being dragged:
@@ -338,6 +357,31 @@ impl<Pane> Tree<Pane> {
         ui.advance_cursor_after_rect(rect);
     }
 
+    /// Show panes as floating windows.
+    fn show_floating(&mut self, behavior: &mut dyn Behavior<Pane>, ui: &mut Ui) {
+        for &tile_id in &self.active_tiles() {
+            if let Some(Tile::Pane(_)) = self.tiles.get(tile_id) {
+                let rect = self.floating_positions.get(&tile_id).cloned().unwrap_or_else(|| {
+                    egui::Rect::from_min_size(egui::Pos2::new(100.0, 100.0), egui::Vec2::new(300.0, 200.0))
+                });
+                let area = egui::Area::new(tile_id.egui_id(self.id))
+                    .movable(true)
+                    .default_pos(rect.min)
+                    .default_size(rect.size());
+                let response = area.show(ui.ctx(), |ui| {
+                    ui.set_min_size(rect.size());
+                    if let Some(mut tile) = self.tiles.remove(tile_id) {
+                        if let Tile::Pane(ref mut pane) = tile {
+                            let _ = behavior.pane_ui(ui, tile_id, pane);
+                        }
+                        self.tiles.insert(tile_id, tile);
+                    }
+                });
+                self.floating_positions.insert(tile_id, response.response.rect);
+            }
+        }
+    }
+
     /// Sets the exact height that can be used by the tree.
     ///
     /// Determines the height that will be used by the tree component.
@@ -360,6 +404,25 @@ impl<Pane> Tree<Pane> {
         } else {
             self.width = f32::INFINITY;
         }
+    }
+
+    /// Sets whether the tree is in floating mode.
+    ///
+    /// In floating mode, panes are shown as movable windows instead of tiled layout.
+    /// When entering floating mode, the positions are set to the current tiled positions.
+    pub fn set_floating(&mut self, floating: bool) {
+        if floating && !self.floating {
+            // Populate positions with current rects
+            self.floating_positions.clear();
+            for &tile_id in &self.active_tiles() {
+                if let Some(rect) = self.tiles.rect(tile_id) {
+                    if matches!(self.tiles.get(tile_id), Some(Tile::Pane(_))) {
+                        self.floating_positions.insert(tile_id, rect);
+                    }
+                }
+            }
+        }
+        self.floating = floating;
     }
 
     pub(super) fn tile_ui(

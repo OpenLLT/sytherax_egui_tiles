@@ -11,6 +11,10 @@ impl egui_tiles::Behavior<Pane> for TreeBehavior {
         format!("Pane {}", pane.nr).into()
     }
 
+    fn allow_creating_tabs_on_drop(&self) -> bool {
+        false
+    }
+
     fn pane_ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -46,7 +50,14 @@ fn main() -> Result<(), eframe::Error> {
     let mut tree = create_tree();
 
     eframe::run_simple_native("My egui App", options, move |ctx, _frame| {
-        egui::CentralPanel::default().show(ctx, |ui| {
+    egui::CentralPanel::default().show(ctx, |ui| {
+    ui.horizontal(|ui| {
+        if ui.button("Toggle Floating").clicked() {
+                tree.set_floating(!tree.floating);
+                }
+                ui.label(if tree.floating { "Floating Mode" } else { "Tiled Mode" });
+            });
+
             let mut behavior = TreeBehavior {};
             tree.ui(&mut behavior, ui);
         });
