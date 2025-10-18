@@ -1,5 +1,5 @@
 use egui::{
-    NumExt as _, Rect,
+    Align2, NumExt as _, Rect, Stroke,
     emath::{GuiRounding as _, Rangef},
     pos2, vec2,
 };
@@ -250,12 +250,12 @@ impl Grid {
         ui: &egui::Ui,
         tile_id: TileId,
     ) {
-        for &child in &self.children {
+        let visible_children_and_holes = self.visible_children_and_holes(&tree.tiles);
+
+        for &child in &visible_children_and_holes {
             if let Some(child) = child {
-                if tree.is_visible(child) {
-                    tree.tile_ui(behavior, drop_context, ui, child);
-                    crate::cover_tile_if_dragged(tree, behavior, ui, child);
-                }
+                tree.tile_ui(behavior, drop_context, ui, child);
+                crate::cover_tile_if_dragged(tree, behavior, ui, child);
             }
         }
 
@@ -272,6 +272,7 @@ impl Grid {
 
         self.resize_columns(&tree.tiles, behavior, ui, tile_id);
         self.resize_rows(&tree.tiles, behavior, ui, tile_id);
+        self.resize_corners(behavior, ui, tile_id, &visible_children_and_holes);
     }
 
     fn resize_columns<Pane>(
@@ -362,6 +363,93 @@ impl Grid {
         }
     }
 
+    /// Draw a diagonal handle that resizes both the column and row in a single drag.
+    fn resize_corners<Pane>(
+        &mut self,
+        behavior: &mut dyn Behavior<Pane>,
+        ui: &egui::Ui,
+        parent_id: TileId,
+        visible_children_and_holes: &[Option<TileId>],
+    ) {
+        let num_cols = self.col_ranges.len();
+        let num_rows = self.row_ranges.len();
+
+        if num_cols < 2 || num_rows < 2 {
+            return;
+        }
+
+        let handle_extent = ui.style().interaction.resize_grab_radius_corner;
+        if handle_extent <= 0.0 {
+            return;
+        }
+
+        for (index, child_opt) in visible_children_and_holes.iter().enumerate() {
+            let Some(child) = child_opt else {
+                continue;
+            };
+
+            let col = index % num_cols;
+            let row = index / num_cols;
+
+            if col + 1 >= num_cols || row + 1 >= num_rows {
+                continue;
+            }
+
+            let child_rect = Rect::from_x_y_ranges(self.col_ranges[col], self.row_ranges[row]);
+
+            let handle_size = vec2(handle_extent, handle_extent);
+            let handle_min = child_rect.max - handle_size;
+            let corner_rect = Rect::from_min_size(handle_min, handle_size);
+
+            if !ui.is_rect_visible(corner_rect) {
+                continue;
+            }
+
+            let corner_id = ui.id().with((parent_id, child, "resize_corner"));
+            let response = ui.interact(corner_rect, corner_id, egui::Sense::click_and_drag());
+
+            if response.hovered() || response.dragged() || response.double_clicked() {
+                if let Some(pointer) = ui.ctx().pointer_interact_pos() {
+                    let pointer = pointer.round_to_pixels(ui.pixels_per_point());
+                    let split_x =
+                        egui::lerp(self.col_ranges[col].max..=self.col_ranges[col + 1].min, 0.5);
+                    let split_y =
+                        egui::lerp(self.row_ranges[row].max..=self.row_ranges[row + 1].min, 0.5);
+
+                    let dx = pointer.x - split_x;
+                    let dy = pointer.y - split_y;
+
+                    let col_state = resize_interaction_impl(
+                        behavior,
+                        &self.col_ranges,
+                        &mut self.col_shares,
+                        &response,
+                        dx,
+                        col,
+                        true,
+                    );
+                    let row_state = resize_interaction_impl(
+                        behavior,
+                        &self.row_ranges,
+                        &mut self.row_shares,
+                        &response,
+                        dy,
+                        row,
+                        col_state == ResizeState::Idle,
+                    );
+
+                    let corner_state = combine_resize_states(col_state, row_state);
+
+                    if corner_state != ResizeState::Idle {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeNwSe);
+                    }
+                }
+            }
+
+            paint_corner_hint(ui, &response, corner_rect);
+        }
+    }
+
     pub(super) fn simplify_children(&mut self, mut simplify: impl FnMut(TileId) -> SimplifyAction) {
         for child_opt in &mut self.children {
             if let Some(child) = *child_opt {
@@ -399,6 +487,46 @@ impl Grid {
     }
 }
 
+fn combine_resize_states(a: ResizeState, b: ResizeState) -> ResizeState {
+    use ResizeState::*;
+
+    if matches!(a, Dragging) || matches!(b, Dragging) {
+        Dragging
+    } else if matches!(a, Hovering) || matches!(b, Hovering) {
+        Hovering
+    } else {
+        Idle
+    }
+}
+
+fn paint_corner_hint(ui: &egui::Ui, response: &egui::Response, rect: Rect) {
+    let style_stroke = ui.style().interact(response).fg_stroke;
+    let painter = ui.painter();
+    let corner = Align2::RIGHT_BOTTOM;
+    let corner_pos = corner
+        .pos_in_rect(&rect)
+        .round_to_pixels(ui.pixels_per_point());
+
+    let mut w = 2.0;
+    let stroke = Stroke {
+        width: 1.0,
+        color: style_stroke.color,
+    };
+
+    while w <= rect.width() && w <= rect.height() {
+        let x_dir = corner.x().to_sign();
+        let y_dir = corner.y().to_sign();
+        painter.line_segment(
+            [
+                pos2(corner_pos.x - w * x_dir, corner_pos.y),
+                pos2(corner_pos.x, corner_pos.y - w * y_dir),
+            ],
+            stroke,
+        );
+        w += 4.0;
+    }
+}
+
 fn resize_interaction<Pane>(
     behavior: &mut dyn Behavior<Pane>,
     ranges: &[Rangef],
@@ -406,6 +534,18 @@ fn resize_interaction<Pane>(
     splitter_response: &egui::Response,
     dx: f32,
     i: usize,
+) -> ResizeState {
+    resize_interaction_impl(behavior, ranges, shares, splitter_response, dx, i, true)
+}
+
+fn resize_interaction_impl<Pane>(
+    behavior: &mut dyn Behavior<Pane>,
+    ranges: &[Rangef],
+    shares: &mut [f32],
+    splitter_response: &egui::Response,
+    dx: f32,
+    i: usize,
+    notify_edit: bool,
 ) -> ResizeState {
     assert_eq!(ranges.len(), shares.len(), "Bug in egui_tiles::Grid");
     let num = ranges.len();
@@ -415,7 +555,9 @@ fn resize_interaction<Pane>(
     let right = i + 1;
 
     if splitter_response.double_clicked() {
-        behavior.on_edit(EditAction::TileResized);
+        if notify_edit {
+            behavior.on_edit(EditAction::TileResized);
+        }
 
         // double-click to center the split between left and right:
         let mean = 0.5 * (shares[left] + shares[right]);
@@ -423,7 +565,9 @@ fn resize_interaction<Pane>(
         shares[right] = mean;
         ResizeState::Hovering
     } else if splitter_response.dragged() {
-        behavior.on_edit(EditAction::TileResized);
+        if notify_edit {
+            behavior.on_edit(EditAction::TileResized);
+        }
 
         if dx < 0.0 {
             // Expand right, shrink stuff to the left:
