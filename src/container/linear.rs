@@ -116,15 +116,27 @@ impl Linear {
         }
     }
 
-    /// Adjust the share of a child by delta, clamped to positive.
+    /// Adjust the share of a child by scaling, clamped to positive.
     pub fn adjust_share(&mut self, child_id: TileId, delta: f32) {
         let share = self.shares.shares.entry(child_id).or_insert(1.0);
-        *share = (*share + delta).max(0.01);
+        if delta > 0.0 {
+            *share *= 1.5;
+        } else if delta < 0.0 {
+            *share *= 1.0 / 1.5;
+        }
+        *share = share.max(0.01);
     }
 
     /// Set the share of a child to a specific value, clamped to positive.
     pub fn set_share(&mut self, child_id: TileId, value: f32) {
         self.shares.shares.insert(child_id, value.max(0.01));
+    }
+
+    /// Swap two children by index.
+    pub fn swap_children(&mut self, i: usize, j: usize) {
+        if i < self.children.len() && j < self.children.len() {
+            self.children.swap(i, j);
+        }
     }
 
     /// Clone the shares map.

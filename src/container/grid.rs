@@ -538,6 +538,13 @@ impl Grid {
             self.row_shares[row] = share.max(0.01);
         }
     }
+
+    /// Swap two children by index.
+    pub fn swap_children(&mut self, i: usize, j: usize) {
+        if i < self.children.len() && j < self.children.len() {
+            self.children.swap(i, j);
+        }
+    }
 }
 
 fn combine_resize_states(a: ResizeState, b: ResizeState) -> ResizeState {

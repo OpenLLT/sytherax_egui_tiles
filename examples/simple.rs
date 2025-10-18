@@ -102,15 +102,12 @@ ui.label(if self.tree.floating { "Floating Mode" } else { "Tiled Mode" });
 impl SimpleApp {
     fn handle_resize_keys(&mut self, ui: &mut egui::Ui) {
         if let Some(selected_nr) = self.selected_pane {
-            eprintln!("Selected pane: {}", selected_nr);
             // Find the tile_id for the selected pane
             let tile_id = self.tree.tiles.tile_ids().find(|&id| {
                 matches!(self.tree.tiles.get(id), Some(egui_tiles::Tile::Pane(p)) if p.nr == selected_nr)
             });
             if let Some(tile_id) = tile_id {
-                eprintln!("Found tile_id: {:?}", tile_id);
                 let parent_id = self.tree.tiles.parent_of(tile_id);
-                eprintln!("Parent: {:?}", parent_id);
                 if let Some(parent_id) = parent_id {
                     if let Some(tile) = self.tree.tiles.get_mut(parent_id) {
                         if let egui_tiles::Tile::Container(container) = tile {
@@ -120,32 +117,41 @@ impl SimpleApp {
                                         let dir = linear.dir;
                                         let input = ui.input(|i| i.clone());
                                         let delta = if input.key_down(egui::Key::ArrowRight) {
-                                            eprintln!("ArrowRight down");
                                             1.0
                                         } else if input.key_down(egui::Key::ArrowLeft) {
-                                            eprintln!("ArrowLeft down");
                                             -1.0
                                         } else if input.key_down(egui::Key::ArrowUp) {
                                             if matches!(dir, egui_tiles::LinearDir::Vertical) {
-                                                eprintln!("ArrowUp down for vertical");
                                                 -1.0
                                             } else { 0.0 }
                                         } else if input.key_down(egui::Key::ArrowDown) {
                                             if matches!(dir, egui_tiles::LinearDir::Vertical) {
-                                                eprintln!("ArrowDown down for vertical");
                                                 1.0
                                             } else { 0.0 }
                                         } else {
                                             0.0
                                         };
                                         if delta != 0.0 {
-                                            eprintln!("Adjusting linear ratio: parent {:?}, index {}, delta {}", parent_id, index, delta);
-                                            self.tree.adjust_linear_ratio(parent_id, index, delta);
+                                            linear.adjust_share(linear.children[index], delta);
+                                        }
+                                        // Handle moving with hjkl
+                                        let neighbor_index = if input.key_pressed(egui::Key::H) || input.key_pressed(egui::Key::K) {
+                                        // left or up -> previous
+                                        Some(index.saturating_sub(1))
+                                        } else if input.key_pressed(egui::Key::L) || input.key_pressed(egui::Key::J) {
+                                        // right or down -> next
+                                        Some((index + 1).min(linear.children.len() - 1))
+                                        } else {
+                                        None
+                                        };
+                                        if let Some(neigh) = neighbor_index {
+                                            if neigh != index {
+                                                linear.swap_children(index, neigh);
+                                            }
                                         }
                                     }
                                 }
                                 egui_tiles::Container::Grid(grid) => {
-                                    eprintln!("In grid container");
                                     // For grid, directional resize: adjust row or column share based on key
                                     let index_opt = grid.children().position(|&c| c == tile_id);
                                     if let Some(index) = index_opt {
@@ -154,48 +160,50 @@ impl SimpleApp {
                                         let col = index % num_cols;
                                         let input = ui.input(|i| i.clone());
                                         let (delta_row, delta_col) = if input.key_down(egui::Key::ArrowRight) {
-                                            eprintln!("ArrowRight: increase col share at row {}, col {}", row, col);
                                             (0.0, 0.1)
                                         } else if input.key_down(egui::Key::ArrowLeft) {
-                                            eprintln!("ArrowLeft: decrease col share at row {}, col {}", row, col);
                                             (0.0, -0.1)
                                         } else if input.key_down(egui::Key::ArrowDown) {
-                                            eprintln!("ArrowDown: increase row share at row {}, col {}", row, col);
                                             (0.1, 0.0)
                                         } else if input.key_down(egui::Key::ArrowUp) {
-                                            eprintln!("ArrowUp: decrease row share at row {}, col {}", row, col);
                                             (-0.1, 0.0)
                                         } else {
                                             (0.0, 0.0)
                                         };
                                         if delta_row != 0.0 {
                                             grid.adjust_row_share(row, delta_row);
-                                            eprintln!("Adjusted row share");
                                         }
                                         if delta_col != 0.0 {
                                             grid.adjust_col_share(col, delta_col);
-                                            eprintln!("Adjusted col share");
+                                        }
+                                        // Handle moving with hjkl
+                                        let neighbor_index = if input.key_pressed(egui::Key::H) {
+                                        // left
+                                        if col > 0 { Some(index - 1) } else { None }
+                                        } else if input.key_pressed(egui::Key::L) {
+                                        // right
+                                        if col < num_cols - 1 { Some(index + 1) } else { None }
+                                        } else if input.key_pressed(egui::Key::K) {
+                                        // up
+                                        if row > 0 { Some(index - num_cols) } else { None }
+                                        } else if input.key_pressed(egui::Key::J) {
+                                        // down
+                                        let num_rows = (grid.children().count() + num_cols - 1) / num_cols;
+                                        if row < num_rows - 1 { Some(index + num_cols) } else { None }
+                                        } else {
+                                        None
+                                        };
+                                        if let Some(neigh) = neighbor_index {
+                                            grid.swap_children(index, neigh);
                                         }
                                     }
                                 }
-                                _ => {
-                                    eprintln!("Other container type");
-                                }
+                                _ => {}
                             }
-                        } else {
-                            eprintln!("Parent is not container");
                         }
-                    } else {
-                        eprintln!("No tile for parent");
                     }
-                } else {
-                    eprintln!("No parent");
                 }
-            } else {
-                eprintln!("No tile_id found for pane {}", selected_nr);
             }
-        } else {
-            eprintln!("No selected pane");
         }
     }
 
