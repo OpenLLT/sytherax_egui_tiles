@@ -420,6 +420,14 @@ pub trait Behavior<Pane> {
         4.0 / 3.0
     }
 
+    /// Allow creating tab layouts by dropping tiles into the tab area of other tiles.
+    ///
+    /// If `false`, dragging a tile over the tab area of another tile will not create a new tab layout.
+    /// The tile will only be inserted as a horizontal or vertical split.
+    fn allow_creating_tabs_on_drop(&self) -> bool {
+        true
+    }
+
     // Callbacks:
 
     /// Called if the user edits the tree somehow, e.g. changes the size of some container,

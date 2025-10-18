@@ -356,11 +356,13 @@ impl DropContext {
             );
         }
 
-        self.suggest_rect(
-            InsertionPoint::new(parent_id, ContainerInsertion::Tabs(usize::MAX)),
-            rect.split_top_bottom_at_y(rect.top() + behavior.tab_bar_height(style))
-                .1,
-        );
+        if behavior.allow_creating_tabs_on_drop() {
+            self.suggest_rect(
+                InsertionPoint::new(parent_id, ContainerInsertion::Tabs(usize::MAX)),
+                rect.split_top_bottom_at_y(rect.top() + behavior.tab_bar_height(style))
+                    .1,
+            );
+        }
     }
 
     fn suggest_rect(&mut self, insertion: InsertionPoint, preview_rect: Rect) {
